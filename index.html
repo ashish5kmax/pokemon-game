@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Who's That Pokémon Overlay</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: transparent;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    /* BIG WIN ALERT BANNER */
+    #win-banner {
+      position: fixed;
+      top: 32px;
+      left: 50%;
+      transform: translate(-50%, -160%) scale(0.92);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 9999;
+      min-width: 520px;
+      max-width: 90vw;
+      padding: 18px 34px;
+      border-radius: 22px;
+      border: 4px solid #ffcb05;
+      background: linear-gradient(
+        135deg,
+        rgba(14, 27, 68, 0.97) 0%,
+        rgba(33, 66, 148, 0.97) 55%,
+        rgba(14, 27, 68, 0.97) 100%
+      );
+      box-shadow:
+        0 14px 40px rgba(0, 0, 0, 0.78),
+        0 0 28px rgba(255, 203, 5, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+
+    #win-banner.show {
+      transform: translate(-50%, 0) scale(1);
+      opacity: 1;
+    }
+
+    .win-banner-left {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+    }
+
+    #win-banner-tag {
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: #ffcb05;
+      background: rgba(255, 203, 5, 0.14);
+      border: 1px solid rgba(255, 203, 5, 0.45);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    #win-banner-player {
+      font-size: 32px;
+      font-weight: 900;
+      line-height: 1.08;
+      color: #ffffff;
+      text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.65);
+      word-break: break-word;
+    }
+
+    #win-banner-detail {
+      margin-top: 6px;
+      font-size: 18px;
+      font-weight: 700;
+      color: #d7e6ff;
+    }
+
+    #win-banner-detail span {
+      color: #ffcb05;
+      font-weight: 900;
+    }
+
+    #win-banner-points {
+      flex-shrink: 0;
+      padding: 12px 20px;
+      border-radius: 16px;
+      background: linear-gradient(180deg, #ffe055 0%, #f5b400 100%);
+      color: #101b3d;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      box-shadow: 0 6px 18px rgba(255, 203, 5, 0.35);
+      text-align: center;
+    }
+
+    /* MAIN POKÉMON CARD */
+    #game-container {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      flex-direction: column;
+      align-items: center;
+      background: radial-gradient(
+        circle,
+        rgba(25, 42, 86, 0.92) 0%,
+        rgba(12, 20, 45, 0.96) 100%
+      );
+      border: 4px solid #ffcb05;
+      border-radius: 20px;
+      padding: 25px 40px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+      text-align: center;
+      color: #ffffff;
+      width: 360px;
+    }
+
+    #title {
+      font-size: 26px;
+      font-weight: 900;
+      color: #ffcb05;
+      text-shadow: 2px 2px 0 #2a75bb;
+      margin-bottom: 10px;
+      letter-spacing: 1px;
+    }
+
+    #pokemon-img {
+      width: 220px;
+      height: 220px;
+      object-fit: contain;
+      transition: filter 0.4s ease, transform 0.4s ease;
+    }
+
+    .silhouette {
+      filter: brightness(0) drop-shadow(0 0 8px rgba(255, 255, 255, 0.4));
+    }
+
+    .revealed {
+      filter: brightness(1) drop-shadow(0 0 15px rgba(255, 203, 5, 0.8));
+      transform: scale(1.08);
+    }
+
+    #status-text {
+      margin-top: 12px;
+      font-size: 18px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.35;
+    }
+
+    #timer-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 5px;
+      margin-top: 15px;
+      overflow: hidden;
+    }
+
+    #timer-bar {
+      width: 100%;
+      height: 100%;
+      background: #ffcb05;
+      transition: width 0.1s linear;
+    }
+  </style>
+</head>
+<body>
+  <!-- BIG WIN ALERT BANNER -->
+  <div id="win-banner" aria-live="polite">
+    <div class="win-banner-left">
+      <div id="win-banner-tag">FIRST GUESS SCORE</div>
+      <div id="win-banner-player">PLAYER</div>
+      <div id="win-banner-detail">Guessed <span>POKÉMON</span>!</div>
+    </div>
+    <div id="win-banner-points">+10 PTS</div>
+  </div>
+
+  <!-- POKÉMON ROUND CARD -->
+  <div id="game-container">
+    <div id="title">WHO'S THAT POKÉMON?</div>
+    <img id="pokemon-img" class="silhouette" src="" alt="Pokémon" />
+    <div id="status-text">Type Pokémon name in chat! (20s)</div>
+    <div id="timer-bar-bg">
+      <div id="timer-bar"></div>
+    </div>
+  </div>
+
+  <!-- Optional real TV MP3s (falls back automatically to TV synth jingle + official Pokémon cry) -->
+  <audio id="intro-audio" src="./whos-that-pokemon_.mp3" preload="auto"></audio>
+  <audio id="reveal-audio" src="./its-pokemon.mp3" preload="auto"></audio>
+
+  <script>
+    // 1. SUPABASE CONFIGURATION
+    const SUPABASE_URL = "https://gayjrlpdhpfgncnfmxxw.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_eRTvkU6GZc8eVkzGdaKbvg_fBJvmUWc";
+
+    // 2. SOCIAL STREAM NINJA SESSION ID
+    const SSN_SESSION_ID = "xtcLBzxbzY";
+
+    // TIMING, AUDIO, REGION & POINTS SETTINGS
+    const KANTO_ONLY = true;               // true = Kanto only (1-151), false = All Pokémon (1-1025)
+    const ROUND_DURATION_MS = 20000;       // 20s active guessing window in OBS
+    const REVEAL_DURATION_MS = 5000;       // 5s showing revealed Pokémon
+    const BREAK_DURATION_MS = 10000;       // 10s hidden before next Pokémon
+    const STREAM_DELAY_BUFFER_MS = 20000;  // Extra buffer for delayed viewers + chat/SSN lag
+    const HISTORY_GRACE_MS = 90000;        // 90s grace so delayed phone guesses still score
+    const MAX_HISTORY_ROUNDS = 8;          // Keep last 8 rounds in memory
+    const ALERT_BANNER_DURATION_MS = 3000; // Snappy banner duration so alerts don't lag behind rounds
+    const REVEAL_CRY_DELAY_MS = 650;       // Play official cry right after reveal fanfare hits
+    const POINTS_PER_WIN = 10;
+    const AUDIO_VOLUME = 0.8;              // 0.0 to 1.0
+
+    // SAFE SUPABASE INIT
+    let db = null;
+    try {
+      if (typeof supabase === "undefined") {
+        console.error("[DB] Supabase SDK failed to load from CDN.");
+      } else if (!SUPABASE_URL.startsWith("http") || !SUPABASE_ANON_KEY) {
+        console.error("[DB] Missing or invalid SUPABASE_URL / SUPABASE_ANON_KEY.");
+      } else {
+        db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        console.log("[DB] Supabase client initialized:", !!db);
+      }
+    } catch (e) {
+      console.error("[DB] Supabase init failed:", e);
+    }
+
+    // GAME STATE (FIRST GUESSER ONLY PER POKÉMON)
+    let currentPokemon = "";
+    let currentCryUrl = null;
+    let isRoundActive = false;
+    let isRevealedPhase = false;
+    let roundClaimed = false;
+    let roundWinnerName = "";
+
+    // Each entry: { pokemon, claimed, winnerName, expiresAt, isCurrentReveal }
+    const recentRounds = [];
+
+    // Win alert banner state
+    let activeBannerAlert = null;
+    let bannerHideTimer = null;
+
+    let activeTimer = null;
+    let cryTimeout = null;
+    let hideTimeout = null;
+    let nextRoundTimeout = null;
+    let audioCtx = null;
+
+    const ssnSockets = new Map();
+    const seenMessages = new Set();
+
+    const winBannerEl = document.getElementById("win-banner");
+    const winBannerTagEl = document.getElementById("win-banner-tag");
+    const winBannerPlayerEl = document.getElementById("win-banner-player");
+    const winBannerDetailEl = document.getElementById("win-banner-detail");
+    const winBannerPointsEl = document.getElementById("win-banner-points");
+
+    const container = document.getElementById("game-container");
+    const imgEl = document.getElementById("pokemon-img");
+    const statusEl = document.getElementById("status-text");
+    const timerBar = document.getElementById("timer-bar");
+    const introAudio = document.getElementById("intro-audio");
+    const revealAudio = document.getElementById("reveal-audio");
+
+    // --- BIG WIN BANNER ---
+    function renderBannerContent(alertData) {
+      const pokeLabel = String(alertData.pokemon || "").replace(/-/g, " ").toUpperCase();
+      winBannerTagEl.textContent = alertData.isDelayed ? "FIRST DELAYED GUESS!" : "FIRST GUESS!";
+      winBannerPlayerEl.textContent = alertData.username;
+      winBannerDetailEl.innerHTML = alertData.totalPoints != null
+        ? `Guessed <span>${pokeLabel}</span> • Total: <span>${alertData.totalPoints} pts</span>`
+        : `Guessed <span>${pokeLabel}</span>!`;
+      winBannerPointsEl.textContent = `+${alertData.points} PTS`;
+    }
+
+    function triggerWinBanner(alertId, username, pokemonName, points, isDelayed = false, totalPoints = null) {
+      if (bannerHideTimer) clearTimeout(bannerHideTimer);
+
+      activeBannerAlert = {
+        id: alertId,
+        username,
+        pokemon: pokemonName,
+        points,
+        isDelayed,
+        totalPoints
+      };
+
+      renderBannerContent(activeBannerAlert);
+      winBannerEl.classList.add("show");
+
+      bannerHideTimer = setTimeout(() => {
+        winBannerEl.classList.remove("show");
+        activeBannerAlert = null;
+      }, ALERT_BANNER_DURATION_MS);
+    }
+
+    function updateBannerTotalPoints(alertId, totalPoints) {
+      if (activeBannerAlert && activeBannerAlert.id === alertId) {
+        activeBannerAlert.totalPoints = totalPoints;
+        renderBannerContent(activeBannerAlert);
+      }
+    }
+
+    // --- TEXT CLEANING & FUZZY MATCHING ---
+    function stripHtmlAndEntities(raw) {
+      const div = document.createElement("div");
+      div.innerHTML = String(raw ?? "");
+      return (div.textContent || div.innerText || "").trim();
+    }
+
+    function normalizeText(str) {
+      return stripHtmlAndEntities(str)
+        .toLowerCase()
+        .replace(/^#+/, "")
+        .replace(/[^a-z0-9]/g, "");
+    }
+
+    function levenshteinDistance(a, b) {
+      const m = a.length;
+      const n = b.length;
+      if (m === 0) return n;
+      if (n === 0) return m;
+
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(
+            dp[i - 1][j] + 1,
+            dp[i][j - 1] + 1,
+            dp[i - 1][j - 1] + cost
+          );
+        }
+      }
+      return dp[m][n];
+    }
+
+    function isCloseMatch(rawMessage, targetPokemon) {
+      const cleanedMsg = stripHtmlAndEntities(rawMessage).replace(/^#+/, "");
+      if (!cleanedMsg) return false;
+
+      const target = normalizeText(targetPokemon);
+      if (!target) return false;
+
+      const candidates = [normalizeText(cleanedMsg)];
+      const tokens = cleanedMsg.split(/\s+/).map(normalizeText).filter(Boolean);
+      if (tokens.length > 1) {
+        candidates.push(...tokens);
+      }
+
+      const maxAllowedTypos = target.length <= 4 ? 1 : target.length <= 7 ? 2 : 3;
+
+      return candidates.some((guess) => {
+        if (!guess) return false;
+        if (guess === target) return true;
+        if (Math.abs(guess.length - target.length) > maxAllowedTypos) return false;
+        return levenshteinDistance(guess, target) <= maxAllowedTypos;
+      });
+    }
+
+    function renderRevealSummary(pokemonName, claimed, winnerName) {
+      const displayName = pokemonName.replace(/-/g, " ").toUpperCase();
+      if (claimed && winnerName) {
+        statusEl.innerHTML = `It's <span style="color:#ffcb05;">${displayName}</span>!<br><span style="font-size:15px;color:#a8c7fa;">Winner: ${winnerName}</span>`;
+      } else {
+        statusEl.innerHTML = `It's <span style="color:#ffcb05;">${displayName}</span>!<br><span style="font-size:15px;color:#cbd5e1;">No winner yet</span>`;
+      }
+    }
+
+    function pruneExpiredRounds() {
+      const now = Date.now();
+      while (recentRounds.length > 0 && recentRounds[0].expiresAt < now) {
+        recentRounds.shift();
+      }
+      while (recentRounds.length > MAX_HISTORY_ROUNDS) {
+        recentRounds.shift();
+      }
+    }
+
+    // --- TV AUDIO SYNTH & CLIPS ---
+    function getAudioContext() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playBrassNote(ctx, freq, startOffset, duration, gainPeak = 0.22) {
+      const now = ctx.currentTime + startOffset;
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc1.type = "sawtooth";
+      osc2.type = "triangle";
+      osc1.frequency.setValueAtTime(freq, now);
+      osc2.frequency.setValueAtTime(freq * 1.003, now);
+
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(900, now);
+      filter.frequency.exponentialRampToValueAtTime(2600, now + 0.05);
+      filter.frequency.exponentialRampToValueAtTime(1400, now + duration);
+
+      const scaledGain = gainPeak * AUDIO_VOLUME;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(scaledGain, now + 0.025);
+      gain.gain.setValueAtTime(scaledGain * 0.85, now + duration * 0.7);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + duration + 0.02);
+      osc2.stop(now + duration + 0.02);
+    }
+
+    function playTvIntroSynth() {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      playBrassNote(ctx, 392.00, 0.00, 0.14, 0.20);
+      playBrassNote(ctx, 440.00, 0.15, 0.14, 0.20);
+      playBrassNote(ctx, 493.88, 0.30, 0.14, 0.22);
+      playBrassNote(ctx, 587.33, 0.48, 0.22, 0.25);
+      playBrassNote(ctx, 783.99, 0.74, 0.45, 0.28);
+    }
+
+    function playTvRevealSynth() {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      playBrassNote(ctx, 587.33, 0.00, 0.14, 0.22);
+      playBrassNote(ctx, 783.99, 0.15, 0.16, 0.24);
+      playBrassNote(ctx, 987.77, 0.33, 0.55, 0.26);
+      playBrassNote(ctx, 587.33, 0.33, 0.55, 0.16);
+      playBrassNote(ctx, 392.00, 0.33, 0.55, 0.16);
+    }
+
+    function playOfficialCry() {
+      if (!currentCryUrl) return;
+      const cry = new Audio(currentCryUrl);
+      cry.volume = Math.min(1, AUDIO_VOLUME * 0.9);
+      cry.play().catch(() => {});
+    }
+
+    function playIntroAudio() {
+      if (introAudio) {
+        introAudio.volume = AUDIO_VOLUME;
+        introAudio.currentTime = 0;
+        introAudio.play().catch(() => {
+          playTvIntroSynth();
+        });
+      } else {
+        playTvIntroSynth();
+      }
+    }
+
+    function playRevealSound(pokemonName) {
+      if (cryTimeout) clearTimeout(cryTimeout);
+
+      const customClip = new Audio(`./clips/${pokemonName}.mp3`);
+      customClip.volume = AUDIO_VOLUME;
+
+      customClip.play().catch(() => {
+        if (revealAudio && revealAudio.getAttribute("src")) {
+          revealAudio.volume = AUDIO_VOLUME;
+          revealAudio.currentTime = 0;
+          revealAudio.play().catch(() => {
+            playTvRevealSynth();
+          });
+        } else {
+          playTvRevealSynth();
+        }
+
+        cryTimeout = setTimeout(() => {
+          playOfficialCry();
+        }, REVEAL_CRY_DELAY_MS);
+      });
+    }
+
+    function scheduleNextRound(delayMs) {
+      if (nextRoundTimeout) clearTimeout(nextRoundTimeout);
+      nextRoundTimeout = setTimeout(() => {
+        startNewRound();
+      }, delayMs);
+    }
+
+    // --- GAME LOOP ---
+    async function startNewRound() {
+      if (activeTimer) clearInterval(activeTimer);
+      if (cryTimeout) clearTimeout(cryTimeout);
+      if (hideTimeout) clearTimeout(hideTimeout);
+      if (nextRoundTimeout) clearTimeout(nextRoundTimeout);
+
+      for (const entry of recentRounds) {
+        entry.isCurrentReveal = false;
+      }
+
+      const randomId = KANTO_ONLY
+        ? Math.floor(Math.random() * 151) + 1
+        : Math.floor(Math.random() * 1025) + 1;
+
+      try {
+        const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${randomId}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        currentPokemon = (data.species?.name || data.name).toLowerCase();
+        currentCryUrl = data.cries?.latest || data.cries?.legacy || null;
+        const spriteUrl =
+          data.sprites?.other?.["official-artwork"]?.front_default ||
+          data.sprites?.front_default;
+
+        roundClaimed = false;
+        roundWinnerName = "";
+        isRevealedPhase = false;
+        imgEl.src = spriteUrl;
+        imgEl.className = "silhouette";
+        statusEl.textContent = `Type Pokémon name in chat! (${Math.round(ROUND_DURATION_MS / 1000)}s)`;
+        timerBar.style.width = "100%";
+        container.style.display = "flex";
+        isRoundActive = true;
+
+        console.log(`[ROUND] Started -> Target: ${currentPokemon}`);
+
+        playIntroAudio();
+
+        const startTime = Date.now();
+        activeTimer = setInterval(() => {
+          const elapsed = Date.now() - startTime;
+          const remaining = Math.max(0, ROUND_DURATION_MS - elapsed);
+          timerBar.style.width = `${(remaining / ROUND_DURATION_MS) * 100}%`;
+
+          if (remaining <= 0) {
+            clearInterval(activeTimer);
+            activeTimer = null;
+            revealPokemon();
+          }
+        }, 50);
+      } catch (err) {
+        console.error("[ROUND] Failed to fetch Pokémon:", err);
+        scheduleNextRound(5000);
+      }
+    }
+
+    function revealPokemon() {
+      pruneExpiredRounds();
+
+      const roundEntry = {
+        pokemon: currentPokemon,
+        claimed: roundClaimed,
+        winnerName: roundWinnerName,
+        expiresAt: Date.now() + HISTORY_GRACE_MS + STREAM_DELAY_BUFFER_MS,
+        isCurrentReveal: true
+      };
+      recentRounds.push(roundEntry);
+      if (recentRounds.length > MAX_HISTORY_ROUNDS) {
+        recentRounds.shift();
+      }
+
+      isRoundActive = false;
+      isRevealedPhase = true;
+      imgEl.className = "revealed";
+      renderRevealSummary(currentPokemon, roundClaimed, roundWinnerName);
+
+      console.log(
+        `[ROUND] Revealed ${currentPokemon} | claimed=${roundClaimed} | winner=${roundWinnerName || "none"}`
+      );
+
+      playRevealSound(currentPokemon);
+
+      hideTimeout = setTimeout(() => {
+        if (!isRoundActive) {
+          isRevealedPhase = false;
+          container.style.display = "none";
+        }
+      }, REVEAL_DURATION_MS);
+
+      scheduleNextRound(REVEAL_DURATION_MS + BREAK_DURATION_MS);
+    }
+
+    // --- SUPABASE & YOUTUBE CHAT RELAY ---
+    function sendChatToYouTube(text) {
+      const payload = JSON.stringify({
+        action: "sendChat",
+        value: text
+      });
+
+      const cmdSock = ssnSockets.get(1);
+      if (cmdSock && cmdSock.readyState === WebSocket.OPEN) {
+        cmdSock.send(payload);
+      } else {
+        fetch(
+          `https://io.socialstream.ninja/${encodeURIComponent(SSN_SESSION_ID)}/sendChat/null/${encodeURIComponent(text)}`
+        ).catch(() => {});
+      }
+    }
+
+    async function awardPoints(username, matchedPokemon, isDelayed = false) {
+      const alertId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      triggerWinBanner(alertId, username, matchedPokemon, POINTS_PER_WIN, isDelayed, null);
+
+      if (!db) {
+        console.warn("[DB] Supabase not configured; skipped DB write for:", username);
+        return;
+      }
+
+      const { data: totalPoints, error } = await db.rpc("add_pokemon_points", {
+        p_username: username,
+        p_points: POINTS_PER_WIN
+      });
+
+      if (error) {
+        console.error("[DB] Error details:", JSON.stringify(error, null, 2), error);
+        return;
+      }
+
+      updateBannerTotalPoints(alertId, totalPoints);
+      console.log(`[DB] Awarded ${POINTS_PER_WIN} pts to ${username} (Total: ${totalPoints})`);
+      sendChatToYouTube(
+        `@${username} you earned ${POINTS_PER_WIN} points! Total points earned till now: ${totalPoints}`
+      );
+    }
+
+    function handleChatMessage(username, message) {
+      const cleanUser = stripHtmlAndEntities(username).replace(/^@+/, "");
+      const cleanMsg = stripHtmlAndEntities(message);
+      if (!cleanUser || !cleanMsg) return;
+
+      pruneExpiredRounds();
+
+      console.log(
+        `[CHAT] ${cleanUser}: "${cleanMsg}" | active=${isRoundActive} | target=${currentPokemon} | claimed=${roundClaimed}`
+      );
+
+      // 1. Active round match (first guesser only)
+      if (isRoundActive && currentPokemon && !roundClaimed) {
+        if (isCloseMatch(cleanMsg, currentPokemon)) {
+          roundClaimed = true;
+          roundWinnerName = cleanUser;
+
+          const matchingHistory = recentRounds.find(
+            (r) => r.pokemon === currentPokemon && r.isCurrentReveal
+          );
+          if (matchingHistory) {
+            matchingHistory.claimed = true;
+            matchingHistory.winnerName = cleanUser;
+          }
+
+          console.log(`[MATCH] First active win -> ${cleanUser} guessed ${currentPokemon}`);
+          awardPoints(cleanUser, currentPokemon, false);
+          return;
+        }
+      }
+
+      // 2. Recent rounds match (first guesser only for delayed phone/viewer stream lag)
+      const now = Date.now();
+      for (let i = recentRounds.length - 1; i >= 0; i--) {
+        const entry = recentRounds[i];
+        if (now > entry.expiresAt) continue;
+        if (entry.claimed) continue;
+
+        if (isCloseMatch(cleanMsg, entry.pokemon)) {
+          entry.claimed = true;
+          entry.winnerName = cleanUser;
+          console.log(`[MATCH] First history win -> ${cleanUser} guessed ${entry.pokemon}`);
+
+          if (isRevealedPhase && entry.isCurrentReveal && entry.pokemon === currentPokemon) {
+            renderRevealSummary(entry.pokemon, entry.claimed, entry.winnerName);
+          }
+
+          awardPoints(cleanUser, entry.pokemon, true);
+          return;
+        }
+      }
+    }
+
+    function extractSsnMessage(rawEventData) {
+      let parsed = rawEventData;
+      if (typeof parsed === "string") {
+        parsed = JSON.parse(parsed);
+      }
+      if (typeof parsed?.data === "string") {
+        parsed = JSON.parse(parsed.data);
+      } else if (parsed?.data && typeof parsed.data === "object") {
+        parsed = parsed.data;
+      }
+      return parsed;
+    }
+
+    function connectSsnChannel(channel) {
+      if (!SSN_SESSION_ID || SSN_SESSION_ID === "YOUR_SSN_SESSION_ID") return;
+      const ws = new WebSocket(`wss://io.socialstream.ninja/join/${SSN_SESSION_ID}/${channel}`);
+      ssnSockets.set(channel, ws);
+
+      ws.onopen = () => {
+        console.log(`[SSN] Connected to channel /${channel} for session ${SSN_SESSION_ID}`);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = extractSsnMessage(event.data);
+          if (!msg || typeof msg !== "object") return;
+
+          const sender = msg.chatname || msg.author || msg.name || msg.username;
+          const text = msg.chatmessage ?? msg.message ?? msg.text;
+          if (!sender || !text) return;
+
+          const dedupeKey = msg.mid
+            ? `mid:${msg.mid}`
+            : `msg:${sender}:${text}:${Math.floor(Date.now() / 2000)}`;
+          if (seenMessages.has(dedupeKey)) return;
+          seenMessages.add(dedupeKey);
+          if (seenMessages.size > 200) {
+            const firstKey = seenMessages.values().next().value;
+            seenMessages.delete(firstKey);
+          }
+
+          handleChatMessage(sender, text);
+        } catch (e) {
+          console.error(`[SSN /${channel}] Parse error:`, e, event.data);
+        }
+      };
+
+      ws.onclose = () => {
+        console.warn(`[SSN] Channel /${channel} closed; reconnecting in 3s...`);
+        setTimeout(() => connectSsnChannel(channel), 3000);
+      };
+    }
+
+    connectSsnChannel(1);
+    connectSsnChannel(4);
+    scheduleNextRound(1500);
+
+    // Console testing helpers
+    window.startNewRound = startNewRound;
+    window.simulateChat = handleChatMessage;
+    window.testWinBanner = (user = "AshishKumarSahoo-o6p", poke = "psyduck", delayed = true) =>
+      triggerWinBanner("test", user, poke, POINTS_PER_WIN, delayed, 50);
+  </script>
+</body>
+</html>
