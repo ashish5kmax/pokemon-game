@@ -237,12 +237,12 @@
     // TIMING, AUDIO, REGION & POINTS SETTINGS
     const KANTO_ONLY = true;               // true = Kanto only (1-151), false = All Pokémon (1-1025)
     const ROUND_DURATION_MS = 20000;       // 20s active guessing window in OBS
-    const REVEAL_DURATION_MS = 5000;       // 5s showing revealed Pokémon
-    const BREAK_DURATION_MS = 10000;       // 10s hidden before next Pokémon
+    const REVEAL_DURATION_MS = 15000;      // 15s showing revealed Pokémon
+    const BREAK_DURATION_MS = 85000;      // 85s hidden; next round starts ~2 minutes after the previous round started
     const STREAM_DELAY_BUFFER_MS = 20000;  // Extra buffer for delayed viewers + chat/SSN lag
     const HISTORY_GRACE_MS = 90000;        // 90s grace so delayed phone guesses still score
     const MAX_HISTORY_ROUNDS = 8;          // Keep last 8 rounds in memory
-    const ALERT_BANNER_DURATION_MS = 2200; // Fast banner duration so it pops and clears cleanly
+    const ALERT_BANNER_DURATION_MS = 3500; // Keep winner banner visible for 3.5s
     const REVEAL_CRY_DELAY_MS = 650;       // Play official cry right after reveal fanfare hits
     const POINTS_PER_WIN = 10;
     const AUDIO_VOLUME = 0.8;              // 0.0 to 1.0
