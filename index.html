@@ -10,28 +10,40 @@
       box-sizing: border-box;
     }
 
+    html,
     body {
       margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
       background: transparent;
       font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
       overflow: hidden;
-      width: 100vw;
-      height: 100vh;
       position: relative;
+    }
+
+    /* FULL-WIDTH TOP WRAPPER SO BANNER NEVER SQUEEZES INTO TOP-LEFT */
+    #win-banner-wrap {
+      position: fixed;
+      top: 28px;
+      left: 0;
+      right: 0;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 9999;
+      padding: 0 24px;
     }
 
     /* BIG WIN ALERT BANNER */
     #win-banner {
-      position: fixed;
-      top: 32px;
-      left: 50%;
-      transform: translate(-50%, -160%) scale(0.92);
+      transform: translateY(-160%) scale(0.94);
       opacity: 0;
-      pointer-events: none;
-      z-index: 9999;
-      min-width: 520px;
-      max-width: 90vw;
-      padding: 18px 34px;
+      width: auto;
+      min-width: 540px;
+      max-width: min(760px, 92vw);
+      padding: 18px 32px;
       border-radius: 22px;
       border: 4px solid #ffcb05;
       background: linear-gradient(
@@ -47,11 +59,11 @@
       align-items: center;
       justify-content: space-between;
       gap: 24px;
-      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease;
     }
 
     #win-banner.show {
-      transform: translate(-50%, 0) scale(1);
+      transform: translateY(0) scale(1);
       opacity: 1;
     }
 
@@ -60,6 +72,7 @@
       flex-direction: column;
       align-items: flex-start;
       text-align: left;
+      min-width: 0;
     }
 
     #win-banner-tag {
@@ -78,10 +91,13 @@
     #win-banner-player {
       font-size: 32px;
       font-weight: 900;
-      line-height: 1.08;
+      line-height: 1.1;
       color: #ffffff;
       text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.65);
-      word-break: break-word;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 480px;
     }
 
     #win-banner-detail {
@@ -107,6 +123,7 @@
       letter-spacing: 0.5px;
       box-shadow: 0 6px 18px rgba(255, 203, 5, 0.35);
       text-align: center;
+      white-space: nowrap;
     }
 
     /* MAIN POKÉMON CARD */
@@ -184,13 +201,15 @@
 </head>
 <body>
   <!-- BIG WIN ALERT BANNER -->
-  <div id="win-banner" aria-live="polite">
-    <div class="win-banner-left">
-      <div id="win-banner-tag">FIRST GUESS SCORE</div>
-      <div id="win-banner-player">PLAYER</div>
-      <div id="win-banner-detail">Guessed <span>POKÉMON</span>!</div>
+  <div id="win-banner-wrap">
+    <div id="win-banner" aria-live="polite">
+      <div class="win-banner-left">
+        <div id="win-banner-tag">FIRST GUESS SCORE</div>
+        <div id="win-banner-player">PLAYER</div>
+        <div id="win-banner-detail">Guessed <span>POKÉMON</span>!</div>
+      </div>
+      <div id="win-banner-points">+10 PTS</div>
     </div>
-    <div id="win-banner-points">+10 PTS</div>
   </div>
 
   <!-- POKÉMON ROUND CARD -->
@@ -223,7 +242,7 @@
     const STREAM_DELAY_BUFFER_MS = 20000;  // Extra buffer for delayed viewers + chat/SSN lag
     const HISTORY_GRACE_MS = 90000;        // 90s grace so delayed phone guesses still score
     const MAX_HISTORY_ROUNDS = 8;          // Keep last 8 rounds in memory
-    const ALERT_BANNER_DURATION_MS = 3000; // Snappy banner duration so alerts don't lag behind rounds
+    const ALERT_BANNER_DURATION_MS = 2200; // Fast banner duration so it pops and clears cleanly
     const REVEAL_CRY_DELAY_MS = 650;       // Play official cry right after reveal fanfare hits
     const POINTS_PER_WIN = 10;
     const AUDIO_VOLUME = 0.8;              // 0.0 to 1.0
@@ -251,7 +270,7 @@
     let roundClaimed = false;
     let roundWinnerName = "";
 
-    // Each entry: { pokemon, claimed, winnerName, expiresAt, isCurrentReveal }
+    // Each entry: { pokemon, claimed, winnerName, revealedAt, expiresAt, isCurrentReveal }
     const recentRounds = [];
 
     // Win alert banner state
@@ -409,6 +428,23 @@
       }
       return audioCtx;
     }
+
+    // Unlock mobile browser audio on first tap anywhere
+    function unlockMobileAudio() {
+      getAudioContext();
+      if (introAudio && introAudio.paused) {
+        introAudio.muted = true;
+        introAudio.play().then(() => {
+          introAudio.pause();
+          introAudio.currentTime = 0;
+          introAudio.muted = false;
+        }).catch(() => {
+          introAudio.muted = false;
+        });
+      }
+    }
+    window.addEventListener("pointerdown", unlockMobileAudio, { once: true });
+    window.addEventListener("touchstart", unlockMobileAudio, { once: true });
 
     function playBrassNote(ctx, freq, startOffset, duration, gainPeak = 0.22) {
       const now = ctx.currentTime + startOffset;
@@ -574,11 +610,13 @@
     function revealPokemon() {
       pruneExpiredRounds();
 
+      const now = Date.now();
       const roundEntry = {
         pokemon: currentPokemon,
         claimed: roundClaimed,
         winnerName: roundWinnerName,
-        expiresAt: Date.now() + HISTORY_GRACE_MS + STREAM_DELAY_BUFFER_MS,
+        revealedAt: now,
+        expiresAt: now + HISTORY_GRACE_MS + STREAM_DELAY_BUFFER_MS,
         isCurrentReveal: true
       };
       recentRounds.push(roundEntry);
@@ -691,7 +729,10 @@
         if (isCloseMatch(cleanMsg, entry.pokemon)) {
           entry.claimed = true;
           entry.winnerName = cleanUser;
-          console.log(`[MATCH] First history win -> ${cleanUser} guessed ${entry.pokemon}`);
+          const lagSec = ((now - entry.revealedAt) / 1000).toFixed(1);
+          console.log(
+            `[MATCH] First history win (${lagSec}s after reveal) -> ${cleanUser} guessed ${entry.pokemon}`
+          );
 
           if (isRevealedPhase && entry.isCurrentReveal && entry.pokemon === currentPokemon) {
             renderRevealSummary(entry.pokemon, entry.claimed, entry.winnerName);
